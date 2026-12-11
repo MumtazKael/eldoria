@@ -1,513 +1,953 @@
+/* =====================================================
+   ELDORIA MOBILE RPG
+   GAME ENGINE VERSION 2.0
+   CHARACTER - NPC - QUEST - INVENTORY - SAVE
+===================================================== */
 
-/* =========================================
-   ELDORIA MOBILE - GAME ENGINE
-========================================= */
 
-const canvas=document.getElementById("world-canvas");
-const ctx=canvas.getContext("2d");
+/* =====================================================
+   01. CANVAS CONFIGURATION
+===================================================== */
 
-const mini=document.getElementById("minimap");
-const mctx=mini.getContext("2d");
+const canvas = document.getElementById("world-canvas");
+const ctx = canvas.getContext("2d");
+
+const mini = document.getElementById("minimap");
+const mctx = mini.getContext("2d");
 
 const Game = {
 
-    running:false,
-    paused:false,
+    running: false,
+    paused: false,
 
-    player:{
-        x:1600,
-        y:1300,
-        health:100,
-        stamina:100,
-        level:1,
-        speed:3,
-        direction:"down"
+    lastTime: 0,
+    elapsed: 0,
+
+    /* =================================================
+       02. PLAYER DATA
+    ================================================= */
+
+    player: {
+        name: "Yafie",
+
+        x: 1600,
+        y: 1300,
+
+        health: 100,
+        stamina: 100,
+
+        level: 1,
+        exp: 0,
+
+        speed: 3,
+
+        direction: "down",
+
+        moving: false
     },
 
-    camera:{x:0,y:0},
+    camera: {
+        x: 0,
+        y: 0
+    },
 
-    joystick:{x:0,y:0},
-    sprinting:false,
+    joystick: {
+        x: 0,
+        y: 0
+    },
 
-    inventory:["Wood","Stone","Apple"],
+    sprinting: false,
 
-    nearbyNPC:null,
-    dialogIndex:0,
+    /* =================================================
+       03. INVENTORY
+    ================================================= */
 
-    lastTime:0,
+    inventory: [
+        "Apple",
+        "Stone"
+    ],
+
+    /* =================================================
+       04. QUEST SYSTEM
+    ================================================= */
+
+    quest: {
+        id: "missing_supplies",
+
+        status: "not_started",
+
+        name: "The Missing Supplies",
+
+        description: "Find 3 pieces of wood.",
+
+        woodCollected: 0,
+
+        woodRequired: 3,
+
+        rewardEXP: 50
+    },
+
+    /* =================================================
+       05. NPC SYSTEM
+    ================================================= */
+
+    nearbyNPC: null,
+
+    nearbyWood: null,
+
+    dialogLines: [],
+
+    dialogIndex: 0,
+
+    dialogCallback: null,
+
+
+    /* =================================================
+       06. INITIALIZATION
+    ================================================= */
 
     init() {
+
         this.resize();
 
-        window.addEventListener("resize",()=>this.resize());
+        window.addEventListener("resize", () => {
+            this.resize();
+        });
 
         this.setupJoystick();
-        this.setupButtons();
+
+        this.setupMobileButtons();
+
+        this.setupInterface();
 
         this.renderInventory();
+
+        this.updateQuestHUD();
     },
+
+
+    /* =================================================
+       07. RESOLUTION
+    ================================================= */
 
     resize() {
-        const dpr=Math.min(window.devicePixelRatio||1,2);
 
-        canvas.width=Math.floor(innerWidth*dpr);
-        canvas.height=Math.floor(innerHeight*dpr);
+        const dpr = Math.min(
+            window.devicePixelRatio || 1,
+            2
+        );
 
-        canvas.style.width=innerWidth+"px";
-        canvas.style.height=innerHeight+"px";
+        canvas.width = Math.floor(innerWidth * dpr);
+        canvas.height = Math.floor(innerHeight * dpr);
 
-        ctx.setTransform(dpr,0,0,dpr,0,0);
+        canvas.style.width = innerWidth + "px";
+        canvas.style.height = innerHeight + "px";
+
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     },
 
+
+    /* =================================================
+       08. MOBILE JOYSTICK
+    ================================================= */
+
     setupJoystick() {
-        const zone=document.getElementById("joystick-zone");
-        const knob=document.getElementById("joystick-knob");
 
-        let pointer=null;
+        const zone = document.getElementById("joystick-zone");
 
-        const update=e=>{
-            if(pointer!==e.pointerId) return;
+        const knob = document.getElementById("joystick-knob");
 
-            const rect=zone.getBoundingClientRect();
+        let pointer = null;
 
-            const centerX=rect.left+rect.width/2;
-            const centerY=rect.top+rect.height/2;
+        const update = (e) => {
 
-            let dx=e.clientX-centerX;
-            let dy=e.clientY-centerY;
+            if (pointer !== e.pointerId) return;
 
-            const max=42;
-            const length=Math.hypot(dx,dy);
+            const rect = zone.getBoundingClientRect();
 
-            if(length>max) {
-                dx=dx/length*max;
-                dy=dy/length*max;
+            const centerX = rect.left + rect.width / 2;
+            const centerY = rect.top + rect.height / 2;
+
+            let dx = e.clientX - centerX;
+            let dy = e.clientY - centerY;
+
+            const max = 42;
+
+            const distance = Math.hypot(dx, dy);
+
+            if (distance > max) {
+                dx = dx / distance * max;
+                dy = dy / distance * max;
             }
 
-            this.joystick.x=dx/max;
-            this.joystick.y=dy/max;
+            this.joystick.x = dx / max;
+            this.joystick.y = dy / max;
 
-            knob.style.transform=
-                `translate(${dx}px,${dy}px)`;
+            knob.style.transform =
+                `translate(${dx}px, ${dy}px)`;
         };
 
-        const reset=e=>{
-            if(pointer!==e.pointerId) return;
+        const reset = (e) => {
 
-            pointer=null;
-            this.joystick.x=0;
-            this.joystick.y=0;
-            knob.style.transform="translate(0px,0px)";
+            if (pointer !== e.pointerId) return;
+
+            pointer = null;
+
+            this.joystick.x = 0;
+            this.joystick.y = 0;
+
+            knob.style.transform = "translate(0px,0px)";
         };
 
-        zone.addEventListener("pointerdown",e=>{
+        zone.addEventListener("pointerdown", e => {
+
             e.preventDefault();
 
-            if(pointer!==null) return;
+            if (pointer !== null) return;
 
-            pointer=e.pointerId;
+            pointer = e.pointerId;
+
             zone.setPointerCapture(pointer);
+
             update(e);
         });
 
-        zone.addEventListener("pointermove",update);
-        zone.addEventListener("pointerup",reset);
-        zone.addEventListener("pointercancel",reset);
+        zone.addEventListener("pointermove", update);
+
+        zone.addEventListener("pointerup", reset);
+
+        zone.addEventListener("pointercancel", reset);
     },
 
-    setupButtons() {
-        const bindHold=(id,callback)=>{
-            const el=document.getElementById(id);
 
-            el.addEventListener("pointerdown",e=>{
-                e.preventDefault();
-                callback(true);
+    /* =================================================
+       09. MOBILE BUTTONS
+    ================================================= */
+
+    setupMobileButtons() {
+
+        const sprint = document.getElementById("sprint-button");
+
+        sprint.addEventListener("pointerdown", e => {
+            e.preventDefault();
+            this.sprinting = true;
+        });
+
+        ["pointerup", "pointercancel", "pointerleave"].forEach(event => {
+
+            sprint.addEventListener(event, () => {
+                this.sprinting = false;
             });
 
-            ["pointerup","pointercancel","pointerleave"].forEach(event=>{
-                el.addEventListener(event,()=>{
-                    callback(false);
-                });
-            });
-        };
-
-        bindHold("sprint-button",v=>{
-            this.sprinting=v;
         });
 
         document.getElementById("interact-button")
-            .addEventListener("pointerdown",e=>{
+            .addEventListener("pointerdown", e => {
+
                 e.preventDefault();
+
                 this.interact();
+
             });
 
         document.getElementById("inventory-button")
-            .addEventListener("pointerdown",e=>{
+            .addEventListener("pointerdown", e => {
+
                 e.preventDefault();
+
                 this.toggleInventory();
+
             });
-
-        document.getElementById("close-inventory")
-            .onclick=()=>this.toggleInventory();
-
-        document.getElementById("pause-button")
-            .onclick=()=>this.togglePause();
-
-        document.getElementById("resume-game")
-            .onclick=()=>this.togglePause();
-
-        document.getElementById("save-game")
-            .onclick=()=>this.save();
-
-        document.getElementById("exit-game")
-            .onclick=()=>this.exit();
-
-        document.getElementById("dialog-next")
-            .onclick=()=>this.nextDialog();
     },
 
+
+    /* =================================================
+       10. INTERFACE BUTTONS
+    ================================================= */
+
+    setupInterface() {
+
+        document.getElementById("close-inventory")
+            .onclick = () => this.toggleInventory();
+
+        document.getElementById("pause-button")
+            .onclick = () => this.togglePause();
+
+        document.getElementById("resume-game")
+            .onclick = () => this.togglePause();
+
+        document.getElementById("save-game")
+            .onclick = () => this.save();
+
+        document.getElementById("exit-game")
+            .onclick = () => this.exit();
+
+        document.getElementById("dialog-next")
+            .onclick = () => this.nextDialog();
+    },
+
+
+    /* =================================================
+       11. START GAME
+    ================================================= */
+
     start() {
-        this.running=true;
-        this.paused=false;
-        this.lastTime=0;
+
+        this.running = true;
+
+        this.paused = false;
+
+        this.lastTime = 0;
 
         this.hidePanels();
 
-        requestAnimationFrame(t=>this.loop(t));
+        requestAnimationFrame(t => this.loop(t));
     },
 
+
     hidePanels() {
+
         [
             "pause-menu",
             "inventory-panel",
             "dialog-box",
             "settings-panel"
-        ].forEach(id=>{
-            document.getElementById(id).classList.add("hidden");
+        ].forEach(id => {
+
+            document.getElementById(id)
+                .classList.add("hidden");
+
         });
     },
 
+
+    /* =================================================
+       12. PLAYER MOVEMENT
+    ================================================= */
+
     move(dt) {
-        let dx=this.joystick.x;
-        let dy=this.joystick.y;
 
-        const magnitude=Math.hypot(dx,dy);
+        let dx = this.joystick.x;
 
-        if(magnitude<0.12) {
-            this.player.stamina=Math.min(
-                100,this.player.stamina+0.12*dt
+        let dy = this.joystick.y;
+
+        const magnitude = Math.hypot(dx, dy);
+
+        this.player.moving = magnitude > 0.12;
+
+        if (!this.player.moving) {
+
+            this.player.stamina = Math.min(
+                100,
+                this.player.stamina + 0.12 * dt
             );
+
             return;
         }
 
-        const sprint=this.sprinting && this.player.stamina>0;
+        const sprint =
+            this.sprinting && this.player.stamina > 0;
 
-        const speed=sprint?5:3;
+        const speed = sprint ? 5 : 3;
 
-        if(sprint) {
-            this.player.stamina=Math.max(
-                0,this.player.stamina-0.2*dt
+        if (sprint) {
+
+            this.player.stamina = Math.max(
+                0,
+                this.player.stamina - 0.2 * dt
             );
+
         } else {
-            this.player.stamina=Math.min(
-                100,this.player.stamina+0.08*dt
+
+            this.player.stamina = Math.min(
+                100,
+                this.player.stamina + 0.08 * dt
             );
         }
 
-        dx=dx/Math.max(1,magnitude)*speed*dt;
-        dy=dy/Math.max(1,magnitude)*speed*dt;
+        dx = dx / Math.max(1, magnitude) * speed * dt;
 
-        if(!World.isSolid(this.player.x+dx,this.player.y,10))
-            this.player.x+=dx;
+        dy = dy / Math.max(1, magnitude) * speed * dt;
 
-        if(!World.isSolid(this.player.x,this.player.y+dy,10))
-            this.player.y+=dy;
 
-        if(Math.abs(dx)>Math.abs(dy))
-            this.player.direction=dx>0?"right":"left";
-        else
-            this.player.direction=dy>0?"down":"up";
+        // COLLISION X
+
+        if (!World.isSolid(
+            this.player.x + dx,
+            this.player.y,
+            10
+        )) {
+
+            this.player.x += dx;
+        }
+
+
+        // COLLISION Y
+
+        if (!World.isSolid(
+            this.player.x,
+            this.player.y + dy,
+            10
+        )) {
+
+            this.player.y += dy;
+        }
+
+
+        // CHARACTER DIRECTION
+
+        if (Math.abs(dx) > Math.abs(dy)) {
+
+            this.player.direction =
+                dx > 0 ? "right" : "left";
+
+        } else {
+
+            this.player.direction =
+                dy > 0 ? "down" : "up";
+        }
     },
+
+
+    /* =================================================
+       13. CAMERA
+    ================================================= */
 
     updateCamera() {
-        const w=innerWidth;
-        const h=innerHeight;
 
-        this.camera.x=Math.max(
-            0,Math.min(4000-w,this.player.x-w/2)
+        const w = innerWidth;
+
+        const h = innerHeight;
+
+        this.camera.x = Math.max(
+            0,
+            Math.min(4000 - w, this.player.x - w / 2)
         );
 
-        this.camera.y=Math.max(
-            0,Math.min(4000-h,this.player.y-h/2)
+        this.camera.y = Math.max(
+            0,
+            Math.min(4000 - h, this.player.y - h / 2)
         );
     },
+
+
+    /* =================================================
+       14. YAFIE CHARACTER SPRITE
+    ================================================= */
 
     drawPlayer() {
-        const x=this.player.x-this.camera.x;
-        const y=this.player.y-this.camera.y;
 
-        ctx.fillStyle="#0005";
+        const x = this.player.x;
+
+        const y = this.player.y;
+
+        const walk = this.player.moving
+            ? Math.sin(this.elapsed * 0.018) * 3
+            : 0;
+
+        const dir = this.player.direction;
+
+        ctx.save();
+
+        ctx.translate(x, y);
+
+        // SHADOW
+
+        ctx.fillStyle = "rgba(0,0,0,.3)";
+
         ctx.beginPath();
-        ctx.ellipse(x,y+9,12,6,0,0,Math.PI*2);
+
+        ctx.ellipse(0, 8, 13, 6, 0, 0, Math.PI * 2);
+
         ctx.fill();
 
-        ctx.fillStyle="#26344c";
-        ctx.fillRect(x-9,y-7,18,17);
 
-        ctx.fillStyle="#e5c39e";
-        ctx.fillRect(x-7,y-25,14,17);
+        // LEGS
 
-        ctx.fillStyle="#e4c68b";
-        ctx.fillRect(x-8,y-30,16,7);
+        ctx.fillStyle = "#302c35";
 
-        ctx.fillStyle="#e9c49a";
-        ctx.fillRect(x-7,y-37,14,13);
+        ctx.fillRect(-8, 7 + walk, 7, 12);
 
-        ctx.fillStyle="#30251e";
-        ctx.fillRect(x-8,y+10,6,8);
-        ctx.fillRect(x+2,y+10,6,8);
+        ctx.fillRect(2, 7 - walk, 7, 12);
+
+
+        // SHOES
+
+        ctx.fillStyle = "#60452f";
+
+        ctx.fillRect(-9, 17 + walk, 8, 5);
+
+        ctx.fillRect(2, 17 - walk, 8, 5);
+
+
+        // BODY / COAT
+
+        ctx.fillStyle = "#253f68";
+
+        ctx.fillRect(-11, -13, 22, 23);
+
+        // COAT DETAIL
+
+        ctx.fillStyle = "#c4a76b";
+
+        ctx.fillRect(-2, -12, 4, 21);
+
+
+        // ARMS
+
+        ctx.fillStyle = "#dcb68e";
+
+        ctx.fillRect(-15, -10 + walk, 5, 15);
+
+        ctx.fillRect(10, -10 - walk, 5, 15);
+
+
+        // NECK
+
+        ctx.fillStyle = "#e4bc96";
+
+        ctx.fillRect(-4, -21, 8, 8);
+
+
+        // FACE
+
+        ctx.fillStyle = "#f0c9a3";
+
+        ctx.fillRect(-9, -34, 18, 17);
+
+
+        // HAIR
+
+        ctx.fillStyle = "#d8b96e";
+
+        ctx.fillRect(-10, -37, 20, 7);
+
+        ctx.fillRect(-10, -32, 4, 8);
+
+        ctx.fillRect(6, -32, 4, 8);
+
+
+        // EYES
+
+        ctx.fillStyle = "#30271e";
+
+        if (dir === "down") {
+
+            ctx.fillRect(-5, -27, 3, 3);
+
+            ctx.fillRect(3, -27, 3, 3);
+
+        } else if (dir === "left") {
+
+            ctx.fillRect(-6, -27, 3, 3);
+
+        } else if (dir === "right") {
+
+            ctx.fillRect(3, -27, 3, 3);
+        }
+
+
+        // CHARACTER OUTLINE
+
+        ctx.strokeStyle = "#30261f";
+
+        ctx.lineWidth = 1;
+
+        ctx.strokeRect(-11, -13, 22, 23);
+
+
+        ctx.restore();
+
+
+        // PLAYER NAME
+
+        ctx.fillStyle = "#fff0c5";
+
+        ctx.font = "12px Georgia";
+
+        ctx.textAlign = "center";
+
+        ctx.fillText(
+            "YAFIE",
+            x,
+            y - 48
+        );
     },
 
-    findNPC() {
-        this.nearbyNPC=null;
 
-        for(const n of World.npcs) {
-            const distance=Math.hypot(
-                n.x-this.player.x,
-                n.y-this.player.y
+    /* =================================================
+       15. FIND NEARBY OBJECTS
+    ================================================= */
+
+    findNearbyObjects() {
+
+        this.nearbyNPC = null;
+
+        this.nearbyWood = null;
+
+        let nearestNPC = Infinity;
+
+        let nearestWood = Infinity;
+
+
+        // NPC DETECTION
+
+        for (const npc of World.npcs) {
+
+            const distance = Math.hypot(
+                npc.x - this.player.x,
+                npc.y - this.player.y
             );
 
-            if(distance<65) {
-                this.nearbyNPC=n;
-                break;
+            if (distance < 70 && distance < nearestNPC) {
+
+                nearestNPC = distance;
+
+                this.nearbyNPC = npc;
             }
         }
 
-        document.getElementById("interaction-message")
-            .classList.toggle("hidden",!this.nearbyNPC);
+
+        // WOOD DETECTION
+
+        if (this.quest.status === "active") {
+
+            for (const wood of World.woodItems) {
+
+                if (wood.collected) continue;
+
+                const distance = Math.hypot(
+                    wood.x - this.player.x,
+                    wood.y - this.player.y
+                );
+
+                if (distance < 55 && distance < nearestWood) {
+
+                    nearestWood = distance;
+
+                    this.nearbyWood = wood;
+                }
+            }
+        }
+
+
+        const message =
+            document.getElementById("interaction-message");
+
+        const button =
+            document.getElementById("interact-button");
+
+        const canInteract =
+            this.nearbyNPC || this.nearbyWood;
+
+        message.classList.toggle("hidden", !canInteract);
+
+        if (this.nearbyNPC) {
+
+            message.textContent =
+                "TAP E TO TALK";
+
+            button.textContent = "TALK";
+
+        } else if (this.nearbyWood) {
+
+            message.textContent =
+                "TAP E TO COLLECT WOOD";
+
+            button.textContent = "TAKE";
+
+        } else {
+
+            button.textContent = "E";
+        }
     },
+
+
+    /* =================================================
+       16. INTERACTION SYSTEM
+    ================================================= */
 
     interact() {
-        if(this.paused || !this.nearbyNPC) return;
 
-        this.dialogIndex=0;
-        this.showDialog();
+        if (this.paused || !this.running) return;
+
+        if (this.nearbyNPC) {
+
+            this.talkToNPC(this.nearbyNPC);
+
+            return;
+        }
+
+        if (this.nearbyWood) {
+
+            this.collectWood(this.nearbyWood);
+
+        }
     },
 
-    showDialog() {
-        const n=this.nearbyNPC;
 
-        document.getElementById("npc-name").textContent=n.name;
-        document.getElementById("dialog-text").textContent=
-            n.dialog[this.dialogIndex];
+    /* =================================================
+       17. COLLECT WOOD
+    ================================================= */
+
+    collectWood(wood) {
+
+        if (wood.collected) return;
+
+        if (this.quest.status !== "active") return;
+
+        wood.collected = true;
+
+        this.quest.woodCollected++;
+
+        this.inventory.push("Wood");
+
+        this.renderInventory();
+
+        this.updateQuestHUD();
+
+        this.showTemporaryMessage(
+            "WOOD COLLECTED!"
+        );
+    },
+
+
+    /* =================================================
+       18. NPC DIALOG SYSTEM
+    ================================================= */
+
+    talkToNPC(npc) {
+
+        if (this.paused) return;
+
+        let lines = [];
+
+        let callback = null;
+
+
+        // ELDER THOMAS QUEST
+
+        if (npc.name === "Elder Thomas") {
+
+            if (this.quest.status === "not_started") {
+
+                lines = [
+                    "Ah, traveler! Welcome to Greenhaven.",
+                    "I have a small problem that needs your help.",
+                    "Our village is running out of wood supplies.",
+                    "Could you find 3 pieces of wood for us?",
+                    "You can find them scattered throughout the world.",
+                    "Please return to me when you have collected them."
+                ];
+
+                callback = () => {
+
+                    this.quest.status = "active";
+
+                    this.updateQuestHUD();
+
+                    this.showTemporaryMessage(
+                        "QUEST STARTED!"
+                    );
+                };
+
+            } else if (this.quest.status === "active") {
+
+                if (
+                    this.quest.woodCollected >=
+                    this.quest.woodRequired
+                ) {
+
+                    lines = [
+                        "Wonderful! You found all the wood!",
+                        "These supplies will help our village greatly.",
+                        "Thank you, Yafie. You have my gratitude.",
+                        "Please accept this reward for your kindness."
+                    ];
+
+                    callback = () => {
+
+                        this.completeQuest();
+
+                    };
+
+                } else {
+
+                    const remaining =
+                        this.quest.woodRequired -
+                        this.quest.woodCollected;
+
+                    lines = [
+                        "How is your search going, Yafie?",
+                        "We still need " + remaining + " more pieces of wood.",
+                        "Search around the forest and countryside."
+                    ];
+                }
+
+            } else {
+
+                lines = [
+                    "Thank you again for helping Greenhaven.",
+                    "You are always welcome in our village."
+                ];
+            }
+
+        } else {
+
+            lines = npc.dialog || [
+                "Hello, traveler!"
+            ];
+        }
+
+
+        this.openDialog(npc.name, lines, callback);
+    },
+
+
+    /* =================================================
+       19. OPEN DIALOG
+    ================================================= */
+
+    openDialog(name, lines, callback = null) {
+
+        this.dialogLines = lines;
+
+        this.dialogIndex = 0;
+
+        this.dialogCallback = callback;
+
+        this.paused = true;
+
+        document.getElementById("npc-name").textContent =
+            name;
 
         document.getElementById("dialog-box")
             .classList.remove("hidden");
 
-        this.paused=true;
+        this.updateDialogText();
     },
 
+
+    updateDialogText() {
+
+        document.getElementById("dialog-text").textContent =
+            this.dialogLines[this.dialogIndex];
+
+    },
+
+
+    /* =================================================
+       20. NEXT DIALOG
+    ================================================= */
+
     nextDialog() {
-        if(!this.nearbyNPC) return;
 
         this.dialogIndex++;
 
-        if(this.dialogIndex>=this.nearbyNPC.dialog.length) {
+        if (this.dialogIndex >= this.dialogLines.length) {
+
             document.getElementById("dialog-box")
                 .classList.add("hidden");
 
-            this.paused=false;
+            this.paused = false;
+
+            const callback = this.dialogCallback;
+
+            this.dialogCallback = null;
+
+            if (callback) callback();
+
             return;
         }
 
-        this.showDialog();
+        this.updateDialogText();
     },
 
-    renderInventory() {
-        const container=document.getElementById("inventory-slots");
 
-        container.innerHTML="";
+    /* =================================================
+       21. COMPLETE QUEST
+    ================================================= */
 
-        for(let i=0;i<20;i++) {
-            const slot=document.createElement("div");
-            slot.className="inventory-slot";
-            slot.textContent=this.inventory[i]||"";
-            container.appendChild(slot);
-        }
-    },
+    completeQuest() {
 
-    toggleInventory() {
-        if(!this.running) return;
+        this.quest.status = "completed";
 
-        const panel=document.getElementById("inventory-panel");
+        this.player.exp += this.quest.rewardEXP;
 
-        const opening=panel.classList.contains("hidden");
+        this.checkLevelUp();
 
-        panel.classList.toggle("hidden");
+        this.updateQuestHUD();
 
-        this.paused=opening;
-    },
-
-    togglePause() {
-        if(!this.running) return;
-
-        this.paused=!this.paused;
-
-        document.getElementById("pause-menu")
-            .classList.toggle("hidden",!this.paused);
-    },
-
-    updateHUD() {
-        document.getElementById("health-fill").style.width=
-            this.player.health+"%";
-
-        document.getElementById("stamina-fill").style.width=
-            this.player.stamina+"%";
-
-        document.getElementById("level-display").textContent=
-            "LEVEL "+this.player.level;
-
-        const village=World.isVillageArea(
-            this.player.x,this.player.y
+        this.showTemporaryMessage(
+            "QUEST COMPLETED! +50 EXP"
         );
-
-        document.getElementById("location-display").textContent=
-            village?"GREENHAVEN":"WILDERNESS";
     },
 
-    drawMinimap() {
-        mctx.clearRect(0,0,140,140);
 
-        mctx.fillStyle="#477b39";
-        mctx.fillRect(0,0,140,140);
+    /* =================================================
+       22. LEVEL SYSTEM
+    ================================================= */
 
-        mctx.fillStyle="#28658d";
-        mctx.fillRect(68,0,10,140);
+    checkLevelUp() {
 
-        mctx.fillStyle="#a77b47";
-        mctx.fillRect(65,62,16,5);
+        const requiredEXP = this.player.level * 100;
 
-        const scale=140/4000;
+        if (this.player.exp >= requiredEXP) {
 
-        mctx.fillStyle="#d9b979";
+            this.player.exp -= requiredEXP;
 
-        for(const h of World.houses) {
-            mctx.fillRect(h.x*scale,h.y*scale,3,3);
-        }
+            this.player.level++;
 
-        mctx.fillStyle="white";
-
-        mctx.beginPath();
-        mctx.arc(
-            this.player.x*scale,
-            this.player.y*scale,
-            3,0,Math.PI*2
-        );
-        mctx.fill();
-    },
-
-    render() {
-        ctx.clearRect(0,0,innerWidth,innerHeight);
-
-        this.updateCamera();
-
-        ctx.save();
-        ctx.translate(-this.camera.x,-this.camera.y);
-
-        World.draw(ctx);
-
-        this.drawPlayer();
-
-        ctx.restore();
-
-        this.drawMinimap();
-        this.updateHUD();
-        this.findNPC();
-    },
-
-    loop(time) {
-        if(!this.running) return;
-
-        const dt=this.lastTime
-            ?Math.min((time-this.lastTime)/16.67,2):1;
-
-        this.lastTime=time;
-
-        if(!this.paused) {
-            this.move(dt);
-            this.render();
-        }
-
-        requestAnimationFrame(t=>this.loop(t));
-    },
-
-    save() {
-        const data={
-            player:this.player,
-            inventory:this.inventory
-        };
-
-        try {
-            localStorage.setItem(
-                "eldoria-save",
-                JSON.stringify(data)
+            this.showTemporaryMessage(
+                "LEVEL UP! LEVEL " + this.player.level
             );
 
-            alert("Game berhasil disimpan!");
-        } catch(e) {
-            alert("Penyimpanan gagal!");
+            this.checkLevelUp();
         }
     },
 
-    load() {
-        try {
-            const data=localStorage.getItem("eldoria-save");
 
-            if(!data) return false;
+    /* =================================================
+       23. QUEST HUD
+    ================================================= */
 
-            const save=JSON.parse(data);
+    updateQuestHUD() {
 
-            if(!save.player || !save.inventory) return false;
+        const element =
+            document.getElementById("quest-name");
 
-            const p=save.player;
+        if (this.quest.status === "not_started") {
 
-            if(!Number.isFinite(p.x)||!Number.isFinite(p.y))
-                return false;
+            element.textContent =
+                "Talk to Elder Thomas";
 
-            if(p.x<10||p.x>3990||p.y<10||p.y>3990)
-                return false;
+        } else if (this.quest.status === "active") {
 
-            if(World.isSolid(p.x,p.y,10))
-                return false;
+            element.textContent =
+                "Collect Wood: " +
+                this.quest.woodCollected +
+                "/" +
+                this.quest.woodRequired;
 
-            this.player={...this.player,...p};
-            this.inventory=save.inventory;
+        } else {
 
-            this.renderInventory();
-
-            return true;
-
-        } catch(e) {
-            return false;
+            element.textContent =
+                "The Missing Supplies - COMPLETED";
         }
     },
 
-    exit() {
-        this.running=false;
-        this.paused=false;
-        this.joystick.x=0;
-        this.joystick.y=0;
-        this.sprinting=false;
 
-        this.hidePanels();
+    /* =================================================
+       24. INVENTORY
+    ================================================= */
 
-        document.getElementById("game-screen")
-            .classList.add("hidden");
+    renderInventory() {
 
-        document.getElementById("main-menu")
-            .classList.remove("hidden");
-    }
-};
+        const container =
+            document.getElementById("inventory-slots");
 
-Game.init();
-              
+        container.innerHTML = "";
+
+        for (let i = 0; i < 20; i++) {
+
+            const slot = document.cre
