@@ -1,0 +1,157 @@
+
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<meta name="theme-color" content="#101b13">
+<title>ELDORIA - Mobile RPG</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<!-- MAIN MENU -->
+<div id="main-menu">
+    <div class="menu-content">
+        <div class="eyebrow">AN OPEN WORLD ADVENTURE</div>
+        <h1>ELDORIA</h1>
+        <p class="subtitle">THE LOST KINGDOM</p>
+
+        <div class="menu-buttons">
+            <button id="new-game">NEW GAME</button>
+            <button id="continue-game">CONTINUE</button>
+            <button id="settings-button">SETTINGS</button>
+            <button id="credits-button">CREDITS</button>
+        </div>
+
+        <div class="version">MOBILE EDITION • V1.0</div>
+    </div>
+</div>
+
+<!-- GAME -->
+<div id="game-screen" class="hidden">
+
+    <canvas id="world-canvas"></canvas>
+
+    <!-- HUD -->
+    <div id="game-hud">
+
+        <div id="player-status">
+            <div class="player-name">YAFIE</div>
+
+            <div class="bar-label">HEALTH</div>
+            <div class="bar">
+                <div id="health-fill"></div>
+            </div>
+
+            <div class="bar-label">STAMINA</div>
+            <div class="bar">
+                <div id="stamina-fill"></div>
+            </div>
+
+            <div id="level-display">LEVEL 1</div>
+        </div>
+
+        <div id="location-display">GREENHAVEN</div>
+
+        <div id="minimap-container">
+            <canvas id="minimap" width="140" height="140"></canvas>
+        </div>
+
+        <button id="pause-button">Ⅱ</button>
+
+        <div id="quest-display">
+            <b>QUEST</b>
+            <p id="quest-name">Explore Greenhaven</p>
+        </div>
+
+    </div>
+
+    <!-- MOBILE CONTROLS -->
+    <div id="mobile-controls">
+
+        <div id="joystick-zone">
+            <div id="joystick-base">
+                <div id="joystick-knob"></div>
+            </div>
+        </div>
+
+        <div id="action-buttons">
+            <button id="sprint-button" class="action-button sprint">
+                RUN
+            </button>
+
+            <button id="interact-button" class="action-button interact">
+                E
+            </button>
+
+            <button id="inventory-button" class="action-button inventory">
+                BAG
+            </button>
+        </div>
+
+    </div>
+
+    <!-- INTERACTION -->
+    <div id="interaction-message" class="hidden">
+        TAP E TO INTERACT
+    </div>
+
+    <!-- NPC DIALOG -->
+    <div id="dialog-box" class="hidden">
+        <h3 id="npc-name">Villager</h3>
+        <p id="dialog-text"></p>
+        <button id="dialog-next">CONTINUE</button>
+    </div>
+
+    <!-- INVENTORY -->
+    <div id="inventory-panel" class="panel hidden">
+        <h2>INVENTORY</h2>
+        <div id="inventory-slots"></div>
+        <button id="close-inventory">CLOSE</button>
+    </div>
+
+    <!-- PAUSE -->
+    <div id="pause-menu" class="panel hidden">
+        <h2>PAUSED</h2>
+        <button id="resume-game">RESUME</button>
+        <button id="save-game">SAVE GAME</button>
+        <button id="pause-settings">SETTINGS</button>
+        <button id="exit-game">MAIN MENU</button>
+    </div>
+
+    <!-- SETTINGS -->
+    <div id="settings-panel" class="panel hidden">
+        <h2>SETTINGS</h2>
+
+        <label>
+            MUSIC VOLUME
+            <input type="range" id="music-volume" min="0" max="100" value="70">
+        </label>
+
+        <label>
+            SOUND VOLUME
+            <input type="range" id="sound-volume" min="0" max="100" value="80">
+        </label>
+
+        <button id="close-settings">BACK</button>
+    </div>
+
+    <!-- CREDITS -->
+    <div id="credits-panel" class="panel hidden">
+        <h2>CREDITS</h2>
+        <p>ELDORIA - THE LOST KINGDOM</p>
+        <p>CREATED BY YAFIE</p>
+        <p>MOBILE EDITION</p>
+        <button id="close-credits">BACK</button>
+    </div>
+
+</div>
+
+<script src="world.js"></script>
+<script src="game.js"></script>
+<script src="menu.js"></script>
+
+</body>
+  </html>
+  
